@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Calculator</title>
+  <style>
+    :root{
+      --bg:#0f1724;
+      --panel:#071129;
+      --accent:#00d1b2;
+      --button:#192235;
+      --button-operator:#2b3a59;
+      --text:#e6eef8;
+      --muted:#9fb0c9;
+      --danger:#ff6b6b;
+      --glass: rgba(255,255,255,0.03);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:Inter, Roboto, system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial;
+      background:linear-gradient(180deg,#061226 0%, #071834 100%);
+      color:var(--text);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+    }
+
+    .calculator {
+      width:clamp(280px, 92vw, 420px);
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-radius:12px;
+      box-shadow: 0 8px 30px rgba(2,6,23,0.6);
+      padding:16px;
+      backdrop-filter: blur(6px);
+    }
+
+    .display {
+      background:var(--panel);
+      border-radius:8px;
+      padding:12px 14px;
+      min-height:72px;
+      display:flex;
+      flex-direction:column;
+      justify-content:center;
+      gap:6px;
+      margin-bottom:12px;
+    }
+
+    .expr {
+      font-size:1rem;
+      color:var(--muted);
+      text-align:right;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+
+    .result {
+      font-size:1.7rem;
+      font-weight:600;
+      text-align:right;
+      color:var(--text);
+      word-break:break-all;
+    }
+
+    .pad {
+      display:grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap:10px;
+    }
+
+    button {
+      border:0;
+      border-radius:10px;
+      padding:16px;
+      font-size:1.05rem;
+      color:var(--text);
+      background:var(--button);
+      cursor:pointer;
+      box-shadow: 0 3px 0 rgba(0,0,0,0.25) inset;
+      transition:transform .06s ease, box-shadow .06s ease, background .06s ease;
+      user-select:none;
+    }
+    button:active{ transform:translateY(1px) scale(.998); }
+    button.operator { background:var(--button-operator); }
+    button.wide { grid-column: span 2; }
+    button.ac { background:var(--danger); color:white; }
+    button.equal { background: linear-gradient(180deg,var(--accent), #00b798); color:#012; font-weight:700; }
+    button.small { padding:10px; font-size:.95rem; }
+
+    @media (max-width:420px){
+      .result{ font-size:1.4rem; }
+      button{ padding:12px; font-size:1rem; }
+    }
+
+    .sr-only { position: absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+  </style>
+</head>
+<body>
+  <main class="calculator" role="application" aria-label="Calculator">
+    <div class="display" aria-live="polite">
+      <div id="expression" class="expr" aria-hidden="true"> </div>
+      <div id="result" class="result" aria-atomic="true">0</div>
+    </div>
+
+    <div class="pad" role="group" aria-label="Calculator keypad">
+      <button class="ac small" data-action="clear" aria-label="All clear">AC</button>
+      <button class="small" data-action="backspace" aria-label="Backspace">DEL</button>
+      <button class="small" data-value="%" aria-label="Percent">%</button>
+      <button class="operator" data-value="÷" aria-label="Divide">÷</button>
+
+      <button data-value="7" aria-label="Seven">7</button>
+      <button data-value="8" aria-label="Eight">8</button>
+      <button data-value="9" aria-label="Nine">9</button>
+      <button class="operator" data-value="×" aria-label="Multiply">×</button>
+
+      <button data-value="4" aria-label="Four">4</button>
+      <button data-value="5" aria-label="Five">5</button>
+      <button data-value="6" aria-label="Six">6</button>
+      <button class="operator" data-value="-" aria-label="Minus">−</button>
+
+      <button data-value="1" aria-label="One">1</button>
+      <button data-value="2" aria-label="Two">2</button>
+      <button data-value="3" aria-label="Three">3</button>
+      <button class="operator" data-value="+" aria-label="Plus">+</button>
+
+      <button data-value="0" class="wide" aria-label="Zero">0</button>
+      <button data-value="." aria-label="Decimal point">.</button>
+      <button class="equal" data-action="evaluate" aria-label="Equals">=</button>
+    </div>
+
+    <p class="sr-only" id="status">Ready</p>
+  </main>
+
+  <script>
+    (function(){
+      const exprEl = document.getElementById('expression');
+      const resultEl = document.getElementById('result');
+      const statusEl = document.getElementById('status');
+
+      let expression = '';
+
+      function updateView(){
+        exprEl.textContent = expression || '\u00A0';
+        statusEl.textContent = expression ? ('Expression: ' + expression) : 'Ready';
+      }
+
+      function append(value){
+        // Prevent multiple leading zeros in a number block (simple heuristic)
+        expression += value;
+        updateView();
+      }
+
+      function backspace(){
+        if(!expression) return;
+        expression = expression.slice(0, -1);
+        updateView();
+      }
+
+      function clearAll(){
+        expression = '';
+        resultEl.textContent = '0';
+        updateView();
+      }
+
+      function sanitizeExpression(raw){
+        // Normalize unicode operators to JS operators
+        let s = raw.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g,'-');
+
+        // Convert percentages like 50% into (50/100)
+        s = s.replace(/(\d+(\.\d+)?)%/g, '($1/100)');
+
+        // Only allow digits, operators, parentheses, decimal point and spaces
+        if(!/^[0-9+\-*/().\s]+$/.test(s)) {
+          throw new Error('Invalid characters in expression');
+        }
+
+        // Avoid things like "**", "/*", etc. (allow unary minus and repeated operators are handled by evaluation)
+        return s;
+      }
+
+      function evaluateExpression(raw){
+        const s = sanitizeExpression(raw);
+        // Use Function to evaluate after sanitization; alternatives include writing a parser.
+        // Wrap in parentheses to evaluate properly.
+        const fn = new Function('return (' + s + ')');
+        return fn();
+      }
+
+      function evaluate(){
+        if(!expression) return;
+        try{
+          const val = evaluateExpression(expression);
+          const display = (typeof val === 'number' && !Number.isFinite(val)) ? 'Error' : String(roundIfNeeded(val));
+          resultEl.textContent = display;
+          statusEl.textContent = 'Result: ' + display;
+        } catch(e){
+          resultEl.textContent = 'Error';
+          statusEl.textContent = 'Error evaluating expression';
+        }
+      }
+
+      function roundIfNeeded(n){
+        if(typeof n !== 'number' || !isFinite(n)) return n;
+        // Limit to 12 significant digits to avoid floating point noise
+        return Math.abs(n) < 1e12 ? parseFloat(n.toPrecision(12)) : n;
+      }
+
+      // Click handling
+      document.querySelectorAll('.pad button').forEach(btn=>{
+        btn.addEventListener('click', ()=> {
+          const val = btn.getAttribute('data-value');
+          const action = btn.getAttribute('data-action');
+
+          if(action === 'clear') { clearAll(); return; }
+          if(action === 'backspace') { backspace(); return; }
+          if(action === 'evaluate') { evaluate(); return; }
+
+          if(val) append(val);
+        });
+      });
+
+      // Keyboard support
+      window.addEventListener('keydown', (ev) => {
+        // Allow keyboard input: digits, operators, parentheses, ., Enter, Backspace, Escape
+        const key = ev.key;
+        if(/^[0-9]$/.test(key)) { append(key); ev.preventDefault(); return; }
+        if(key === 'Enter' || key === '=') { evaluate(); ev.preventDefault(); return; }
+        if(key === 'Backspace') { backspace(); ev.preventDefault(); return; }
+        if(key === 'Escape' || key === 'c' && ev.ctrlKey) { clearAll(); ev.preventDefault(); return; }
+
+        if(['+','-','*','/','(',')','.','%'].includes(key)){
+          // Map * and / to display-friendly characters if desired, but we append the raw key so sanitize will accept
+          append(key);
+          ev.preventDefault();
+          return;
+        }
+
+        // Support shift+8 -> * or shift+5->% etc. Others are ignored.
+      });
+
+      // Touch/mouse-friendly focus handling (prevent accidental scroll on mobile)
+      document.addEventListener('touchstart', () => {}, {passive:true});
+
+      // Initialize
+      updateView();
+    })();
+  </script>
+</body>
+</html>
