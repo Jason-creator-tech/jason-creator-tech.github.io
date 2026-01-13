@@ -143,20 +143,59 @@
       const statusEl = document.getElementById('status');
 
       let expression = '';
+      let lastEvaluated = false; // true when the current displayed result is from evaluation
+      let lastResult = null;
 
       function updateView(){
         exprEl.textContent = expression || '\u00A0';
         statusEl.textContent = expression ? ('Expression: ' + expression) : 'Ready';
       }
 
+      function isOperatorToken(token) {
+        return /^[+\-*/%×÷−]$/.test(token);
+      }
+
       function append(value){
+        // If the last action was an evaluation, change behavior:
+        // - If user appends an operator, continue from the result (append operator to current expression)
+        // - If user appends a digit or '.', start a new expression (replace expression with the new value)
+        if(lastEvaluated){
+          if(isOperatorToken(value)){
+            // Continue calculation: expression currently holds the last result (string) -> append operator
+            expression = String(expression || lastResult || '');
+            expression += value;
+            lastEvaluated = false;
+            updateView();
+            return;
+          } else {
+            // Start a new expression
+            expression = '';
+            lastEvaluated = false;
+            // fall through to append the value as first char
+          }
+        }
+
         // Prevent multiple leading zeros in a number block (simple heuristic)
         expression += value;
         updateView();
       }
 
       function backspace(){
-        if(!expression) return;
+        if(lastEvaluated){
+          // If the result was just displayed, pressing backspace should allow editing the expression,
+          // so we clear the evaluated state and set expression to the last result's string to edit it.
+          if(lastResult != null){
+            expression = String(lastResult);
+          } else {
+            expression = '';
+          }
+          lastEvaluated = false;
+          // Then perform a usual backspace below
+        }
+        if(!expression) {
+          updateView();
+          return;
+        }
         expression = expression.slice(0, -1);
         updateView();
       }
@@ -164,6 +203,9 @@
       function clearAll(){
         expression = '';
         resultEl.textContent = '0';
+        statusEl.textContent = 'Ready';
+        lastEvaluated = false;
+        lastResult = null;
         updateView();
       }
 
@@ -198,9 +240,22 @@
           const display = (typeof val === 'number' && !Number.isFinite(val)) ? 'Error' : String(roundIfNeeded(val));
           resultEl.textContent = display;
           statusEl.textContent = 'Result: ' + display;
+
+          if(display !== 'Error'){
+            // Set up chaining: treat the displayed result as the current expression
+            lastResult = display;
+            expression = String(display);
+            lastEvaluated = true;
+            updateView();
+          } else {
+            lastEvaluated = false;
+            lastResult = null;
+          }
         } catch(e){
           resultEl.textContent = 'Error';
           statusEl.textContent = 'Error evaluating expression';
+          lastEvaluated = false;
+          lastResult = null;
         }
       }
 
@@ -231,7 +286,7 @@
         if(/^[0-9]$/.test(key)) { append(key); ev.preventDefault(); return; }
         if(key === 'Enter' || key === '=') { evaluate(); ev.preventDefault(); return; }
         if(key === 'Backspace') { backspace(); ev.preventDefault(); return; }
-        if(key === 'Escape' || key === 'c' && ev.ctrlKey) { clearAll(); ev.preventDefault(); return; }
+        if(key === 'Escape' || (key === 'c' && ev.ctrlKey)) { clearAll(); ev.preventDefault(); return; }
 
         if(['+','-','*','/','(',')','.','%'].includes(key)){
           // Map * and / to display-friendly characters if desired, but we append the raw key so sanitize will accept
